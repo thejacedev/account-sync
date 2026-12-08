@@ -53,3 +53,25 @@ jobs:
       # The tests above stand in for mv, grep, cmd.exe and the rest. This runs the real ones of each OS.
       - name: Run the real file commands
         run: node scripts/os-check.mjs
+
+  e2e:
+    name: Whole mod (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+
+      - name: Install Claude Code
+        run: npm install --global @anthropic-ai/claude-code@stable
+
+      # A real Claude Code session runs /sync-accounts against a made-up data folder. No login, so no secrets.
+      - name: Run the mod in a real session
+        run: node scripts/e2e.mjs

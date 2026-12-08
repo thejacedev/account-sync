@@ -1,0 +1,2 @@
+# The same line endings on every OS, so a Windows checkout runs the files that were tested.
+* text=auto eol=lf

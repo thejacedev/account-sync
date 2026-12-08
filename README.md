@@ -98,7 +98,7 @@ It only copies between account folders on the same computer. Nothing is uploaded
 - **Linux, macOS or Windows.**
 
 > [!NOTE]
-> **Windows support is new.** CI runs the mod's file commands on a real Windows machine, but the mod has not yet been run against the Windows desktop app itself. Run `/sync-accounts dry` first, and please open an issue if the report looks wrong.
+> **Windows support is new.** CI runs the whole mod on a real Windows machine, in a real Claude Code session, but against a made-up data folder: it has not yet been run against the Windows desktop app itself. Run `/sync-accounts dry` first, and please open an issue if the report looks wrong.
 
 ## 📦 Install
 
@@ -173,8 +173,9 @@ tests/platform.test.ts            the exact commands each OS is given
 tests/register.test.ts            the whole mod against a simulated Linux and Windows machine
 tests/machine.ts                  that simulated machine
 scripts/os-check.mjs              runs the real file commands of the OS it is on, in a temp folder
+scripts/e2e.mjs                   runs the whole mod in a real session, against a made-up data folder
 assets/readme/                    the animated SVGs this page uses
-.github/workflows/test.yml        CI: validates the mod, runs the tests and the OS check
+.github/workflows/test.yml        CI: validates the mod, runs the tests and both scripts
 ```
 
 Run the mod straight from a clone, for one session:
@@ -208,7 +209,13 @@ The tests stand in for `mv`, `grep`, `cmd.exe` and the other programs the mod st
 node scripts/os-check.mjs
 ```
 
-CI runs the first two commands on Linux and the OS check on Linux, macOS and Windows, on every push to `main` and on every pull request. None of them needs a login, so the workflow uses no secrets.
+And to run the whole mod in a real Claude Code session, against a made-up data folder in a made-up home folder under the temp folder (your own data is not touched):
+
+```bash
+node scripts/e2e.mjs
+```
+
+CI runs the first two commands on Linux and both scripts on Linux, macOS and Windows, on every push to `main` and on every pull request. None of them needs a login, so the workflow uses no secrets.
 
 `tsconfig.json` extends `.claude-plugin/types/tsconfig.json`. Claude Code writes that types folder the first time it loads the mod, and it is git-ignored, so type-checking works once the mod has loaded.
 
