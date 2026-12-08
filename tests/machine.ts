@@ -73,6 +73,14 @@ const moveFile = (disk: Disk, from: string, to: string): Outcome => {
   return OK
 }
 
+const copyFile = (disk: Disk, from: string, to: string): Outcome => {
+  const file = disk.files.get(from)
+  if (!file) return { exitCode: 1, stderr: 'The system cannot find the file specified.' }
+  disk.files.set(to, { text: file.text, mtimeMs: disk.tick() })
+
+  return { exitCode: 0, stdout: '        1 file(s) copied.' }
+}
+
 const makeDir = (disk: Disk, path: string): Outcome => {
   if (disk.hasDir(path) || disk.files.has(path)) return { exitCode: 1, stderr: 'already exists' }
   disk.dirs.set(path, disk.now())
@@ -126,6 +134,7 @@ export const windowsShell: Shell = (disk, { argv, cwd }) => {
   if (program !== 'C:\\Windows\\System32\\cmd.exe' || rest[0] !== '/d' || rest[1] !== '/c') throw refuse('not cmd.exe /d /c')
   const [, , verb, ...args] = rest
   if (verb === 'move' && args.length === 3 && args[0] === '/y') return moveFile(disk, at(args[1]), at(args[2]))
+  if (verb === 'copy' && args.length === 4 && args[0] === '/y' && args[1] === '/b') return copyFile(disk, at(args[2]), at(args[3]))
   if (verb === 'del' && args.length === 3 && args[0] === '/f' && args[1] === '/q') {
     // del says nothing and exits 0 whether or not the file was there.
     disk.files.delete(at(args[2]))
@@ -135,6 +144,19 @@ export const windowsShell: Shell = (disk, { argv, cwd }) => {
   if (verb === 'mkdir' && args.length === 1) return makeDir(disk, at(args[0]))
   if (verb === 'rmdir' && args.length === 1) return disk.dirs.delete(at(args[0])) ? OK : { exitCode: 2 }
   throw refuse('not a command this Windows machine expects')
+}
+
+// Windows as one user found it inside the desktop app's Claude-Data folder: move ends with "being used by another
+// process" for every file there, while copy and del work as usual.
+export const windowsShellWithoutRename = (under: string): Shell => (disk, command) => {
+  const isRefused = command.argv[3] === 'move' && command.cwd?.replaceAll('\\', '/').startsWith(under)
+  if (!isRefused) return windowsShell(disk, command)
+
+  return {
+    exitCode: 1,
+    stdout: '        0 file(s) moved.',
+    stderr: 'The process cannot access the file because it is being used by another process.',
+  }
 }
 
 // Stands the machine in beneath the mod: every file, process, clock and environment call lands here.

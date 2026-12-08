@@ -5,7 +5,7 @@
 <br />
 <br />
 
-<img src="https://img.shields.io/badge/version-0.2.0-89b4fa?style=flat-square&labelColor=11111b" alt="Version 0.2.0" />
+<img src="https://img.shields.io/badge/version-0.2.1-89b4fa?style=flat-square&labelColor=11111b" alt="Version 0.2.1" />
 <a href="https://github.com/thejacedev/account-sync/actions/workflows/test.yml"><img src="https://img.shields.io/github/actions/workflow/status/thejacedev/account-sync/test.yml?branch=main&style=flat-square&label=tests&labelColor=11111b" alt="Tests" /></a>
 <img src="https://img.shields.io/badge/Claude%20Code-mod-cba6f7?style=flat-square&labelColor=11111b" alt="A Claude Code mod" />
 <img src="https://img.shields.io/badge/platform-Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-a6e3a1?style=flat-square&labelColor=11111b" alt="Runs on Linux, macOS and Windows" />
@@ -78,7 +78,7 @@ Everything lives in the desktop app's data folder:
 | --- | --- |
 | Linux | `~/.config/Claude` |
 | macOS | `~/Library/Application Support/Claude` |
-| Windows | `%APPDATA%\Claude`, or for the Microsoft Store build `%LOCALAPPDATA%\Packages\Claude_…\LocalCache\Roaming\Claude` |
+| Windows | `%LOCALAPPDATA%\Claude-Data\claude_…` on newer builds. Others use `%APPDATA%\Claude`, or for the Microsoft Store build `%LOCALAPPDATA%\Packages\Claude_…\LocalCache\Roaming\Claude` |
 
 Inside it:
 
@@ -98,7 +98,7 @@ It only copies between account folders on the same computer. Nothing is uploaded
 - **Linux, macOS or Windows.**
 
 > [!NOTE]
-> **Windows support is new.** CI runs the whole mod on a real Windows machine, in a real Claude Code session, but against a made-up data folder: it has not yet been run against the Windows desktop app itself. Run `/sync-accounts dry` first, and please open an issue if the report looks wrong.
+> **Windows support is new.** CI runs the whole mod on a real Windows machine, in a real Claude Code session, against a made-up data folder. With the real Windows desktop app it has been reported working by one user so far. Run `/sync-accounts dry` first, and please open an issue if the report looks wrong.
 
 ## 📦 Install
 
@@ -148,12 +148,12 @@ It syncs only from a session started in the desktop app's Code tab, under the ac
 - **The account in use is never written.** The mod finds the signed-in account and treats its folder as read-only. Changes you make under another account flow back the next time you are signed in there.
 - **Account-specific fields stay put.** Bridge sessions and scheduled-task ids are never copied across. A first copy takes the target account's own connectors (the source's only when the target has no session of its own to borrow them from) and points at the target's matching project, or at the local environment when no project matches. Later updates keep whatever the target copy already holds in those fields.
 - **Deletes are conservative.** Deleting a session removes only the copies this mod made, never a session that started in another account. If a folder loses more than half its sessions at once (five or more), the mod treats the folder as unreadable and deletes nothing.
-- **Writes are atomic.** Each file is written to a temp file beside it and swapped in whole: with `mv` on Linux and macOS, with `move /y` on Windows.
+- **Writes are atomic where the OS allows it.** Each file is written to a temp file beside it and swapped in whole: with `mv` on Linux and macOS, with `move /y` on Windows. Inside the Windows app's `Claude-Data` folder Windows refuses that rename, so there the temp file is copied over the old file instead, which is not a single step.
 - **Projects are backed up.** `ccd-session-presets.json` is copied to `ccd-session-presets.json.account-sync.bak` before each change.
 - **One sync at a time.** A lock folder at `~/.claude/account-sync/lock` (under `%USERPROFILE%` on Windows) stops two sessions syncing together. A lock older than two minutes is treated as stale.
 - **The token cache is not read.** The mod does not read the app's `config.json` itself. It learns the signed-in account from one field of it, `lastKnownAccountUuid`: on Linux and macOS `grep -o` prints that field alone. On Windows `findstr` prints the whole line the field is on: the app writes one field per line, and the mod takes the account only from a line that holds nothing else.
 - **On Windows, `cmd.exe` gets plain names only.** `move`, `del`, `mkdir` and `rmdir` exist only inside `cmd.exe`, so the mod runs them there, with the folder as the working folder and a bare file name as the argument. A name with anything but letters, digits, `.`, `_` and `-` is refused, and so is a network folder.
-- **An old data folder is left alone.** Windows can keep a data folder from an earlier install beside the one the app uses now. The mod syncs only in the folder that holds the session it runs in.
+- **An old data folder is left alone.** Windows can keep a data folder from an earlier install, or from before the app moved its data, beside the one the app uses now. The mod syncs only in the folder that holds the session it runs in.
 
 The mod keeps its own bookkeeping in `~/.claude/account-sync/state.json` (`%USERPROFILE%\.claude\account-sync\state.json` on Windows): what it has seen, which copies it made, and which sessions were deleted.
 

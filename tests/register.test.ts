@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing'
 
-import { GREP_PATTERN, machine, posixShell, windowsShell, type Command } from './machine'
+import { GREP_PATTERN, machine, posixShell, windowsShell, windowsShellWithoutRename, type Command } from './machine'
 
 const A = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
 const B = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb'
@@ -51,6 +51,7 @@ const linux = (files: Record<string, string>) => ({ env: { HOME }, home: HOME, f
 const PROFILE = 'C:/Users/Jace Dev'
 const STORE_ROOT = `${PROFILE}/AppData/Local/Packages/Claude_pzs8sxrjxfjjc/LocalCache/Roaming/Claude`
 const CLASSIC_ROOT = `${PROFILE}/AppData/Roaming/Claude`
+const MOVED_ROOT = `${PROFILE}/AppData/Local/Claude-Data/claude_pzs8sxrjxfjjc`
 const WINDOWS_STATE = `${PROFILE}/.claude/account-sync`
 const CMD = 'C:\\Windows\\System32\\cmd.exe /d /c'
 const FINDSTR = 'C:\\Windows\\System32\\findstr.exe /c:lastKnownAccountUuid config.json'
@@ -162,6 +163,30 @@ test('on Windows the classic installer folder under %APPDATA% works too', async 
 
   expect(text).toContain('Account sync ran.')
   expect(pc.json(copyIn(CLASSIC_ROOT)).title).toBe('Active work')
+})
+
+test('on Windows the moved Claude-Data folder is synced by copying, where cmd.exe cannot rename', async ($, on) => {
+  // Newer builds keep the data here and leave only a marker file in the two older places.
+  const markers = { [`${STORE_ROOT}/.user-data-left`]: '', [`${CLASSIC_ROOT}/.user-data-left`]: '' }
+  const pc = machine(on, { ...windows({ ...dataFolder(MOVED_ROOT), ...markers }), shell: windowsShellWithoutRename(MOVED_ROOT) })
+  const { text } = await $.command.run(slash())
+  const movedB = backslashed(`${MOVED_ROOT}/claude-code-sessions/${B}/org-b`)
+  const state = backslashed(WINDOWS_STATE)
+
+  expect(text).toContain('Account sync ran.')
+  expect(pc.json(copyIn(MOVED_ROOT)).title).toBe('Active work')
+  expect(shown(pc.commands)).toEqual([
+    `${backslashed(PROFILE)}\\.claude> ${CMD} mkdir account-sync`,
+    `${state}> ${CMD} mkdir lock`,
+    `${backslashed(MOVED_ROOT)}> ${FINDSTR}`,
+    `${movedB}> ${CMD} move /y .account-sync-local_a1.json.tmp local_a1.json`,
+    `${movedB}> ${CMD} copy /y /b .account-sync-local_a1.json.tmp local_a1.json`,
+    `${movedB}> ${CMD} del /f /q .account-sync-local_a1.json.tmp`,
+    `${state}> ${CMD} move /y .account-sync-state.json.tmp state.json`,
+    `${state}> ${CMD} rmdir lock`,
+  ])
+  expect([...pc.disk.files.keys()].filter(path => path.endsWith('.tmp'))).toEqual([])
+  expect(pc.written.filter(path => path.startsWith(STORE_ROOT) || path.startsWith(CLASSIC_ROOT))).toEqual([])
 })
 
 test('on Windows an old data folder is left alone when this session lives in the other one', async ($, on) => {

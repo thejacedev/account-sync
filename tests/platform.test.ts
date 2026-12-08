@@ -28,8 +28,11 @@ const fakeHost = (options: Options = {}) => {
       const run = cwd === undefined ? { argv } : { argv, cwd }
       runs.push(run)
       const result = { exitCode: 0, stdout: '', stderr: '', ...options.answer?.(run) }
+      const folder = cwd?.replaceAll('\\', '/')
       const isMoved = argv[3] === 'move' && result.exitCode === 0 && !options.leavesTemp
-      if (isMoved) present.delete(`${cwd?.replaceAll('\\', '/')}/${argv[5]}`)
+      if (isMoved) present.delete(`${folder}/${argv[5]}`)
+      if (argv[3] === 'copy' && result.exitCode === 0) present.add(`${folder}/${argv[7]}`)
+      if (argv[3] === 'del' && result.exitCode === 0) present.delete(`${folder}/${argv[6]}`)
 
       return result
     },
@@ -122,20 +125,36 @@ test('Windows refuses to work in a network folder', async () => {
   expect(runs).toEqual([])
 })
 
-test('a failed move on Windows removes the temp file and says why', async () => {
-  const { host, runs } = fakeHost({ answer: ({ argv }) => (argv.includes('move') ? { exitCode: 1, stderr: 'Access is denied.\r\n' } : {}) })
+test('a failed move and a failed copy on Windows remove the temp file and say why the move failed', async () => {
+  const refused = ({ argv }: Run) => (argv.includes('move') || argv.includes('copy') ? { exitCode: 1, stderr: 'Access is denied.\r\n' } : {})
+  const { host, runs, present } = fakeHost({ answer: refused })
   const message = await failure(makeFiles(host, WINDOWS).replace(`${DIR}/local_a1.json`, '{}'))
 
   expect(message).toBe(`could not replace ${DIR}/local_a1.json: Access is denied.`)
-  expect(runs[1]).toEqual({ argv: [...CMD, 'del', '/f', '/q', '.account-sync-local_a1.json.tmp'], cwd: DIR_CWD })
+  expect(runs[1]).toEqual({ argv: [...CMD, 'copy', '/y', '/b', '.account-sync-local_a1.json.tmp', 'local_a1.json'], cwd: DIR_CWD })
+  expect(runs[2]).toEqual({ argv: [...CMD, 'del', '/f', '/q', '.account-sync-local_a1.json.tmp'], cwd: DIR_CWD })
+  expect([...present]).toEqual([])
+})
+
+test('where cmd.exe cannot rename, as in the Claude-Data folder, the temp file is copied over the target', async () => {
+  const locked = 'The process cannot access the file because it is being used by another process.\r\n'
+  const { host, runs, present } = fakeHost({
+    leavesTemp: true,
+    answer: ({ argv }) => (argv.includes('move') ? { exitCode: 1, stdout: '        0 file(s) moved.\r\n', stderr: locked } : {}),
+  })
+  await makeFiles(host, WINDOWS).replace(`${DIR}/local_a1.json`, '{}')
+
+  expect(runs.map(run => run.argv[3])).toEqual(['move', 'copy', 'del'])
+  expect([...present]).toEqual([`${DIR}/local_a1.json`])
 })
 
 test('a move on Windows that exits 0 but leaves the temp file behind counts as failed', async () => {
-  const { host, runs } = fakeHost({ leavesTemp: true, answer: () => ({ stdout: '        0 file(s) moved.\r\n' }) })
+  const answer = ({ argv }: Run) => (argv.includes('copy') ? { exitCode: 1 } : { stdout: '        0 file(s) moved.\r\n' })
+  const { host, runs } = fakeHost({ leavesTemp: true, answer })
   const message = await failure(makeFiles(host, WINDOWS).replace(`${DIR}/local_a1.json`, '{}'))
 
   expect(message).toBe(`could not replace ${DIR}/local_a1.json: 0 file(s) moved.`)
-  expect(runs.map(run => run.argv[3])).toEqual(['move', 'del'])
+  expect(runs.map(run => run.argv[3])).toEqual(['move', 'copy', 'del'])
 })
 
 test('without SystemRoot, Windows falls back to the program names alone', async () => {
@@ -172,6 +191,24 @@ test('Windows data folders: the Store package first, then %APPDATA%, and only th
 
   expect(await findRoots(fakeHost().host, env)).toEqual([])
   expect(await findRoots(fakeHost().host, WINDOWS)).toEqual([])
+})
+
+test('Windows data folders: a moved Claude-Data folder comes before the places it left', async () => {
+  const local = 'C:/Users/Jace Dev/AppData/Local'
+  const moved = `${local}/Claude-Data/claude_pzs8sxrjxfjjc`
+  const store = `${local}/Packages/Claude_pzs8sxrjxfjjc/LocalCache/Roaming/Claude`
+  const env = { ...WINDOWS, USERPROFILE: 'C:\\Users\\Jace Dev', APPDATA: 'C:\\Users\\Jace Dev\\AppData\\Roaming', LOCALAPPDATA: 'C:\\Users\\Jace Dev\\AppData\\Local' }
+  const listings = {
+    [`${local}/Claude-Data`]: ['README.txt', 'claude_pzs8sxrjxfjjc'],
+    [`${local}/Packages`]: ['Claude_pzs8sxrjxfjjc'],
+  }
+
+  // The usual case: the old places hold only a marker file, so the moved folder is the one root.
+  const movedOnly = fakeHost({ listings, present: [`${moved}/claude-code-sessions`] })
+  expect(await findRoots(movedOnly.host, env)).toEqual([moved])
+
+  const all = fakeHost({ listings, present: [`${moved}/claude-code-sessions`, `${store}/claude-code-sessions`, `${DIR}/claude-code-sessions`] })
+  expect(await findRoots(all.host, env)).toEqual([moved, store, DIR])
 })
 
 test('Linux and macOS data folders are where they were', async () => {

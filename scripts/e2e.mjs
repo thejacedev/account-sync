@@ -20,8 +20,10 @@ const RUN_TIMEOUT_MS = 120_000
 const BUSY = 'another session is syncing'
 const STORE = 'AppData/Local/Packages/Claude_pzs8sxrjxfjjc/LocalCache/Roaming/Claude'
 const CLASSIC = 'AppData/Roaming/Claude'
+const MOVED = 'AppData/Local/Claude-Data/claude_pzs8sxrjxfjjc'
 
 // Where the data folder sits under the home folder. `stale` is an old one beside it that no session lives in.
+// `markers` are places the app moved its data out of, leaving one marker file in each.
 const SCENARIOS = {
   linux: [{ name: 'the data folder under ~/.config', live: '.config/Claude' }],
   darwin: [{ name: 'the data folder under ~/Library', live: 'Library/Application Support/Claude' }],
@@ -29,6 +31,7 @@ const SCENARIOS = {
     { name: 'the Store app folder', live: STORE },
     { name: 'the classic folder under %APPDATA%', live: CLASSIC },
     { name: 'an old Store folder beside the live classic one', live: CLASSIC, stale: STORE },
+    { name: 'the moved Claude-Data folder, with markers left in the old places', live: MOVED, markers: [STORE, CLASSIC] },
   ],
 }
 
@@ -137,7 +140,7 @@ const sync = async (scenario, args = '') => {
 
 const failures = []
 
-const runScenario = async ({ name, live, stale }) => {
+const runScenario = async ({ name, live, stale, markers = [] }) => {
   const base = mkdtempSync(join(tmpdir(), 'account-sync-e2e-'))
   // A space in the home folder, as in "C:\Users\First Last".
   const home = join(base, 'home dir')
@@ -176,6 +179,7 @@ const runScenario = async ({ name, live, stale }) => {
   if (isWin) [scenario.env.APPDATA, scenario.env.LOCALAPPDATA].forEach(dir => mkdirSync(dir, { recursive: true }))
   writeDataFolder(root, 'not-yet')
   if (staleRoot) writeDataFolder(staleRoot, 'cli-long-gone')
+  markers.forEach(place => put(`${home.replaceAll('\\', '/')}/${place}/.user-data-left`, ''))
   const staleBefore = staleRoot && snapshot(staleRoot)
   // This script rewrites the record of the session in use before each run and deletes one session further down,
   // so the signed-in account's folder is compared without those two files.

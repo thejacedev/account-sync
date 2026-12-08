@@ -1,6 +1,6 @@
 {
   "name": "account-sync",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Copies Claude desktop Code tab sessions, projects and backlog to every other account signed in on this computer",
   "author": { "name": "thejacedev" },
   "homepage": "https://github.com/thejacedev/account-sync",

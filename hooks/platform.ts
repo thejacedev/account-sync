@@ -62,6 +62,13 @@ export const statePaths = (env: Env) => {
 const candidateRoots = async (host: Host, env: Env) => {
   if (!isWindows(env)) return env.HOME ? POSIX_DIRS.map(dir => `${env.HOME}/${dir}`) : []
   const roots: string[] = []
+  // Newer builds move the data out of the package folder to %LOCALAPPDATA%\Claude-Data\<package name> and leave only
+  // a ".user-data-left" marker behind in the two older places. This one is the live folder, so it goes first.
+  if (env.LOCALAPPDATA) {
+    const moved = `${slashed(env.LOCALAPPDATA)}/Claude-Data`
+    const names = ((await host.list(moved)) ?? []).map(entry => entry.name).filter(name => /^claude_/i.test(name))
+    names.sort().forEach(name => roots.push(`${moved}/${name}`))
+  }
   // The Store build of the app keeps its data inside its package folder, which Windows shows to the app as
   // %APPDATA%\Claude. An older install leaves the real %APPDATA%\Claude behind, so both can exist.
   if (env.LOCALAPPDATA) {
@@ -149,7 +156,13 @@ const windowsFiles = (host: Host, env: Env): Files => {
       const moved = await cmd(['move', '/y', temp, name], dir)
       // The temp file still being there is a second sign of failure, for a move that failed with exit code 0.
       if (moved.exitCode === 0 && !(await host.exists(`${dir}/${temp}`))) return
+      // Inside the desktop app's Claude-Data folder cmd.exe cannot rename at all: move and ren both end with "being
+      // used by another process", however long they wait, while copy and del work. So the whole temp file is copied
+      // over the target instead. That is not one step. A session file it replaces belongs to an account not in use;
+      // the projects file, which every account shares, was backed up just before.
+      const copied = await cmd(['copy', '/y', '/b', temp, name], dir)
       await cmd(['del', '/f', '/q', temp], dir)
+      if (copied.exitCode === 0 && (await host.exists(path))) return
       throw new Error(`could not replace ${path}: ${(moved.stderr || moved.stdout).trim()}`)
     },
     remove: async path => {

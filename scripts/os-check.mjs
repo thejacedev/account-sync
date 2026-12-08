@@ -67,13 +67,16 @@ const env = isWin
   : { HOME: home }
 
 const packages = `${slashed(home)}/AppData/Local/Packages`
+const moved = `${slashed(home)}/AppData/Local/Claude-Data`
 const roots = isWin
-  ? [`${packages}/Claude_test1234/LocalCache/Roaming/Claude`, `${slashed(home)}/AppData/Roaming/Claude`]
+  ? [`${moved}/claude_test1234`, `${packages}/Claude_test1234/LocalCache/Roaming/Claude`, `${slashed(home)}/AppData/Roaming/Claude`]
   : [`${home}/${process.platform === 'darwin' ? 'Library/Application Support/Claude' : '.config/Claude'}`]
 roots.forEach(root => mkdirSync(`${root}/claude-code-sessions/account/org`, { recursive: true }))
 if (isWin) {
   mkdirSync(`${packages}/Claude_nodata/LocalCache/Roaming/Claude`, { recursive: true })
   mkdirSync(`${packages}/Microsoft.Other_abc`, { recursive: true })
+  mkdirSync(`${moved}/claude_nodata`, { recursive: true })
+  mkdirSync(`${moved}/other_abc/claude-code-sessions`, { recursive: true })
 }
 
 const files = makeFiles(host, env)
@@ -119,6 +122,21 @@ try {
   check('leaves no temp file behind', leftovers().length === 0, leftovers().join(', '))
 
   if (isWin) {
+    // Inside the desktop app's Claude-Data folder Windows refuses every rename, which this machine cannot be made
+    // to do. So move is refused here by hand, and the real copy and del that take over are what gets checked.
+    const noMove = { exitCode: 1, stdout: '', stderr: 'refused for this check' }
+    const withoutRename = { ...host, run: async (argv, cwd) => (argv.includes('move') ? noMove : host.run(argv, cwd)) }
+    const copying = makeFiles(withoutRename, env)
+    await copying.replace(target, '{"title":"copied"}')
+    check('where a rename is refused, copies the temp file over the old file', text(target) === '{"title":"copied"}')
+    await copying.replace(target, large)
+    check('copies a large one, whole', text(target) === large)
+    const added = `${dir}/local_b2.json`
+    await copying.replace(added, '{"title":"added"}')
+    check('copies to a file that was not there', text(added) === '{"title":"added"}')
+    check('and leaves no temp file behind', leftovers().length === 0, leftovers().join(', '))
+    rmSync(added)
+
     chmodSync(target, 0o444)
     const refused = await failureOf(files.replace(target, '{"title":"third"}'))
     chmodSync(target, 0o666)
