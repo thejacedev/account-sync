@@ -1,85 +1,92 @@
 import type { EngineInterface, Register } from 'claude-code'
 
+import { findRoots, makeFiles, statePaths, type Env, type Files, type Host } from './platform'
 import { describeReport, readLastReport, summarizeReport, syncAccounts, type Io, type SyncReport } from './sync'
 
 const START_DELAY_MS = 5_000
 const TURN_DELAY_MS = 1_000
 const MIN_AUTO_GAP_MS = 60_000
 const STALE_LOCK_MS = 120_000
-const DESKTOP_DIRS = ['.config/Claude', 'Library/Application Support/Claude']
 
-// Writes land in a dot-named temp file first, then mv swaps it in whole.
-const makeIo = ($: EngineInterface): Io => ({
+// Windows names itself in OS and keeps its folders in variables of its own. Everywhere else HOME is enough.
+const readEnv = async ($: EngineInterface): Promise<Env> => {
+  const os = await $.env.get('OS')
+  if (os !== 'Windows_NT') return { HOME: await $.env.get('HOME') }
+
+  return {
+    OS: os,
+    USERPROFILE: await $.env.get('USERPROFILE'),
+    APPDATA: await $.env.get('APPDATA'),
+    LOCALAPPDATA: await $.env.get('LOCALAPPDATA'),
+    SystemRoot: await $.env.get('SystemRoot'),
+  }
+}
+
+const makeHost = ($: EngineInterface): Host => ({
+  run: (argv, cwd) => (cwd === undefined ? $.process.run(argv) : $.process.run(argv, { cwd })),
+  write: (path, text) => $.fs.write(path, text),
+  exists: path => $.fs.exists(path).catch(() => false),
+  list: path => $.fs.list(path).catch(() => undefined),
+})
+
+const makeIo = ($: EngineInterface, files: Files): Io => ({
   list: path =>
     $.fs.list(path).then(
       entries => entries.map(({ name, kind, mtimeMs }) => ({ name, kind, mtimeMs })),
       () => undefined,
     ),
   read: path => $.fs.read(path).then(text => String(text), () => undefined),
-  write: async (path, text) => {
-    const cut = path.lastIndexOf('/')
-    const temp = `${path.slice(0, cut)}/.account-sync-${path.slice(cut + 1)}.tmp`
-    await $.fs.write(temp, text)
-    const moved = await $.process.run(['mv', '-f', temp, path])
-    if (moved.exitCode !== 0) throw new Error(`could not replace ${path}: ${moved.stderr.trim()}`)
-  },
-  remove: async path => {
-    await $.process.run(['rm', '-f', path])
-  },
+  write: files.replace,
+  remove: files.remove,
 })
 
-const findPaths = async ($: EngineInterface) => {
-  const home = await $.env.get('HOME')
-  if (!home) return undefined
-  for (const dir of DESKTOP_DIRS) {
-    const root = `${home}/${dir}`
-    if (await $.fs.exists(`${root}/claude-code-sessions`)) {
-      return { root, statePath: `${home}/.claude/account-sync/state.json`, lockPath: `${home}/.claude/account-sync/lock` }
-    }
-  }
-
-  return undefined
-}
-
-// grep prints only this one field, so the app's token cache in config.json never enters the plugin.
-const readSignedInAccount = async ($: EngineInterface, root: string) => {
-  const found = await $.process.run(['grep', '-o', '"lastKnownAccountUuid": *"[0-9a-f-]*"', `${root}/config.json`])
-
-  return /"([0-9a-f-]{36})"$/.exec(found.stdout.trim())?.[1]
-}
-
-// mkdir is atomic, so only one session on the machine syncs at a time.
-const takeLock = async ($: EngineInterface, lockPath: string) => {
-  if ((await $.process.run(['mkdir', lockPath])).exitCode === 0) return true
+// Making a folder is atomic, so only one session on the machine syncs at a time.
+const takeLock = async ($: EngineInterface, files: Files, lockPath: string) => {
+  if (await files.takeDir(lockPath)) return true
   const lock = await $.fs.stat(lockPath).catch(() => undefined)
   if (lock && (await $.clock.now()) - lock.mtimeMs < STALE_LOCK_MS) return false
-  await $.process.run(['rmdir', lockPath])
+  await files.dropDir(lockPath)
 
-  return (await $.process.run(['mkdir', lockPath])).exitCode === 0
+  return files.takeDir(lockPath)
+}
+
+// Windows can hold an old data folder beside the one the app uses now. A dry run writes nothing, so each folder can
+// be asked whether this session is in it. With one folder there is nothing to ask.
+const pickRoot = async (first: string, others: string[], probe: (root: string) => Promise<SyncReport>) => {
+  if (others.length === 0) return first
+  for (const root of [first, ...others]) {
+    if ((await probe(root)).activeAccount) return root
+  }
+
+  return first
 }
 
 const runSync = async ($: EngineInterface, isDryRun: boolean): Promise<SyncReport | string> => {
-  const paths = await findPaths($)
-  if (!paths) return 'the Claude desktop app keeps no Code tab sessions on this computer'
-  await $.process.run(['mkdir', '-p', paths.lockPath.slice(0, paths.lockPath.lastIndexOf('/'))])
-  if (!(await takeLock($, paths.lockPath))) return 'another session is syncing right now, try again in a minute'
+  const env = await readEnv($)
+  const host = makeHost($)
+  const paths = statePaths(env)
+  const [firstRoot, ...otherRoots] = await findRoots(host, env)
+  if (!paths || firstRoot === undefined) return 'the Claude desktop app keeps no Code tab sessions on this computer'
+  const files = makeFiles(host, env)
+  await files.makeDirs(paths.stateDir)
+  if (!(await takeLock($, files, paths.lockPath))) return 'another session is syncing right now, try again in a minute'
   try {
-    return await syncAccounts(makeIo($), {
-      root: paths.root,
-      statePath: paths.statePath,
-      signedInAccount: await readSignedInAccount($, paths.root),
-      activeCliSessionId: await $.session.id(),
-      isDryRun,
-      now: await $.clock.now(),
-    })
+    const io = makeIo($, files)
+    const session = { statePath: paths.statePath, activeCliSessionId: await $.session.id(), now: await $.clock.now() }
+    const sync = async (root: string, isDry: boolean) =>
+      syncAccounts(io, { ...session, root, signedInAccount: await files.readAccount(root), isDryRun: isDry })
+    const root = await pickRoot(firstRoot, otherRoots, candidate => sync(candidate, true))
+
+    return await sync(root, isDryRun)
   } finally {
-    await $.process.run(['rmdir', paths.lockPath])
+    await files.dropDir(paths.lockPath)
   }
 }
 
 const describeStatus = async ($: EngineInterface) => {
-  const paths = await findPaths($)
-  const report = paths ? await readLastReport(makeIo($), paths.statePath) : undefined
+  const env = await readEnv($)
+  const paths = statePaths(env)
+  const report = paths ? await readLastReport(makeIo($, makeFiles(makeHost($), env)), paths.statePath) : undefined
   if (!report) return 'account-sync has not run yet.'
 
   return `Last run ${new Date(report.ranAt).toLocaleString()}.\n${describeReport(report)}`
