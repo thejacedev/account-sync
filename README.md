@@ -1,0 +1,197 @@
+<div align="center">
+
+<img src="assets/readme/hero.svg" alt="account-sync: one Code tab, every account. A Claude Code mod that copies sessions, projects and backlog between the Claude accounts on this computer." width="100%" />
+
+<br />
+<br />
+
+<img src="https://img.shields.io/badge/version-0.1.0-89b4fa?style=flat-square&labelColor=11111b" alt="Version 0.1.0" />
+<img src="https://img.shields.io/badge/Claude%20Code-mod-cba6f7?style=flat-square&labelColor=11111b" alt="A Claude Code mod" />
+<img src="https://img.shields.io/badge/platform-Linux%20%C2%B7%20macOS-a6e3a1?style=flat-square&labelColor=11111b" alt="Runs on Linux and macOS" />
+<img src="https://img.shields.io/badge/data-stays%20local-f9e2af?style=flat-square&labelColor=11111b" alt="Your data stays local" />
+<a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-94e2d5?style=flat-square&labelColor=11111b" alt="MIT license" /></a>
+
+<h3>
+  <a href="#-install">Install</a>
+  <span>&nbsp;·&nbsp;</span>
+  <a href="#-use">Use</a>
+  <span>&nbsp;·&nbsp;</span>
+  <a href="#-how-it-works">How it works</a>
+  <span>&nbsp;·&nbsp;</span>
+  <a href="#-how-it-protects-your-data">Safety</a>
+  <span>&nbsp;·&nbsp;</span>
+  <a href="#-develop">Develop</a>
+</h3>
+
+<p>
+  A Claude Code mod that keeps the Claude desktop app's <b>Code tab</b> in step across every Claude account
+  signed in on one computer. Start a session under one account, switch accounts, and the session, its project
+  and your backlog are already there.
+</p>
+
+<img src="assets/readme/demo.svg" alt="A session in the desktop app's Code tab. /sync-accounts dry reports what would be copied without writing anything: 2 new sessions, 1 updated, 2 projects and 4 backlog items. /sync-accounts then copies them. The output is an example." width="100%" />
+
+</div>
+
+> [!WARNING]
+> **Unofficial.** Not affiliated with or supported by Anthropic. The mod reads and writes the desktop app's own data files, and their format can change with any app update. Back up the data folder before the first run.
+
+<img src="assets/readme/divider.svg" alt="" width="100%" />
+
+## 💡 Why account-sync?
+
+The desktop app keeps a separate Code tab for each account. Sign in to another one and your sessions, projects and backlog are gone until you switch back. This mod copies them across, so every account on the computer shows the same work.
+
+<table>
+  <tr>
+    <td width="25%" valign="top">
+      <h3>🔀</h3>
+      <b>Switch freely</b><br />
+      <sub>Work and personal accounts on one machine see the same sessions, projects and backlog.</sub>
+    </td>
+    <td width="25%" valign="top">
+      <h3>🔒</h3>
+      <b>Stays on your machine</b><br />
+      <sub>It copies files between account folders on this computer. Nothing is uploaded.</sub>
+    </td>
+    <td width="25%" valign="top">
+      <h3>⚡</h3>
+      <b>Hands-off</b><br />
+      <sub>It runs by itself after every turn, at most once a minute, and tells you when it copied something.</sub>
+    </td>
+    <td width="25%" valign="top">
+      <h3>🛟</h3>
+      <b>Careful by design</b><br />
+      <sub>It never writes to the account in use, swaps files in whole, and backs up before changing projects.</sub>
+    </td>
+  </tr>
+</table>
+
+## 🔄 How it works
+
+<img src="assets/readme/how.svg" alt="The mod reads sessions, archive state, projects and backlog from the account in use, which stays read-only, and writes copies into every other account on the same computer. It runs after each turn, at most once a minute, and the newest copy of a session wins." width="100%" />
+
+Everything lives in the desktop app's data folder: `~/.config/Claude` on Linux, `~/Library/Application Support/Claude` on macOS.
+
+| Data | File | What happens |
+| --- | --- | --- |
+| 💬 Sessions | `claude-code-sessions/<account>/<org>/local_*.json` | The newest copy of each session is written to every other account |
+| 🗄️ Archive state | `claude-code-sessions/<account>/<org>/archived-sessions.idx` | Archiving or unarchiving follows the session |
+| 📁 Projects | `ccd-session-presets.json` | A project missing from an account is added to it |
+| ✅ Backlog | `claude-code-sessions/<account>/<org>/backlog/tasks.json` | An item missing from an account is added to it |
+
+It only copies between account folders on the same computer. Nothing is uploaded, and it does not sync between machines.
+
+## 📋 Requirements
+
+- **Claude Code** with support for mods (plugins made of function hooks).
+- **The Claude desktop app**, with the Code tab used at least once by two or more accounts on this computer.
+- **Linux or macOS.** Windows is not supported: the mod shells out to `mv`, `rm`, `mkdir` and `grep`.
+
+## 📦 Install
+
+At the prompt of a terminal session:
+
+```
+/plugin install account-sync --marketplace thejacedev/account-sync
+```
+
+Answer `y` to add the marketplace, then pick a scope (user scope loads it in every session).
+
+<details>
+<summary><b>From a shell</b></summary>
+<br />
+
+```bash
+claude plugin install account-sync --marketplace thejacedev/account-sync
+```
+
+</details>
+
+<details>
+<summary><b>In the desktop app</b>, where <code>/plugin</code> does not run</summary>
+<br />
+
+Click **+** next to the prompt box, then **Plugins**, **Add marketplace** with `thejacedev/account-sync`, then **Add plugin**.
+
+</details>
+
+## 🚀 Use
+
+The mod runs by itself: five seconds after a session starts and one second after each turn completes, at most once a minute. A toast appears when it copied something.
+
+It syncs only from a session started in the desktop app's Code tab, under the account that is signed in. Anywhere else, such as a plain terminal session, it reports that nothing was synced and writes nothing to any account.
+
+| Command | What it does |
+| --- | --- |
+| `/sync-accounts` | Sync now and print a report |
+| `/sync-accounts dry` | Report what would be copied, and write nothing |
+| `/sync-accounts status` | Show the report from the last run |
+
+> [!TIP]
+> Try `/sync-accounts dry` first to see what a real run would do.
+
+## 🔒 How it protects your data
+
+- **The account in use is never written.** The mod finds the signed-in account and treats its folder as read-only. Changes you make under another account flow back the next time you are signed in there.
+- **Account-specific fields stay put.** Bridge sessions and scheduled-task ids are never copied across. A first copy takes the target account's own connectors (the source's only when the target has no session of its own to borrow them from) and points at the target's matching project, or at the local environment when no project matches. Later updates keep whatever the target copy already holds in those fields.
+- **Deletes are conservative.** Deleting a session removes only the copies this mod made, never a session that started in another account. If a folder loses more than half its sessions at once (five or more), the mod treats the folder as unreadable and deletes nothing.
+- **Writes are atomic.** Each file is written to a temp file and swapped in with `mv`.
+- **Projects are backed up.** `ccd-session-presets.json` is copied to `ccd-session-presets.json.account-sync.bak` before each change.
+- **One sync at a time.** A lock folder at `~/.claude/account-sync/lock` stops two sessions syncing together. A lock older than two minutes is treated as stale.
+- **The token cache is not read.** The mod learns the signed-in account by grepping one field (`lastKnownAccountUuid`) out of the app's `config.json`.
+
+The mod keeps its own bookkeeping in `~/.claude/account-sync/state.json`: what it has seen, which copies it made, and which sessions were deleted.
+
+<img src="assets/readme/divider.svg" alt="" width="100%" />
+
+## 🧰 Develop
+
+```
+.claude-plugin/plugin.json        manifest
+.claude-plugin/marketplace.json   lets the repository be installed from
+hooks/hooks.json                  names the hooks module
+hooks/register.ts                 hooks, the /sync-accounts command, file access
+hooks/sync.ts                     the sync logic, free of any engine call
+tests/sync.test.ts                tests that run the sync against an in-memory disk
+assets/readme/                    the animated SVGs this page uses
+```
+
+Run the mod straight from a clone, for one session:
+
+```bash
+claude --plugin-dir /path/to/account-sync
+```
+
+Or for every session, including those the desktop app starts, name the folder in the `env` block of `~/.claude/settings.json`:
+
+```json
+{ "env": { "CLAUDE_CODE_PLUGIN_DIRS": "/path/to/account-sync" } }
+```
+
+> [!IMPORTANT]
+> Load it one way only. A clone named in `CLAUDE_CODE_PLUGIN_DIRS` and a marketplace install of the same mod would both run.
+
+Check and test it:
+
+```bash
+claude plugin validate .
+```
+
+```bash
+claude plugin test .
+```
+
+`tsconfig.json` extends `.claude-plugin/types/tsconfig.json`. Claude Code writes that types folder the first time it loads the mod, and it is git-ignored, so type-checking works once the mod has loaded.
+
+## 📄 License
+
+[MIT](LICENSE)
+
+The graphics on this page embed subsets of [Inter](https://github.com/rsms/inter) and [JetBrains Mono](https://github.com/JetBrains/JetBrainsMono), both under the [SIL Open Font License 1.1](https://openfontlicense.org).
+
+<img src="assets/readme/divider.svg" alt="" width="100%" />
+
+<div align="center">
+  <sub><a href="LICENSE">MIT</a> © Jace Sleeman · Built by <a href="https://github.com/thejacedev">@thejacedev</a></sub>
+</div>

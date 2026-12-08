@@ -1,0 +1,13 @@
+# Written by Claude Code each time it loads the mod
+.claude-plugin/types/
+.mcpb-cache/
+
+# Dependencies and logs
+node_modules/
+*.log
+
+# OS and editor files
+.DS_Store
+Thumbs.db
+*.swp
+*~

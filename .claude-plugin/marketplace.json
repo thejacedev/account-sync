@@ -1,0 +1,12 @@
+{
+  "name": "account-sync",
+  "description": "The account-sync mod: keeps the Claude desktop app's Code tab in step across every account signed in on one computer",
+  "owner": { "name": "thejacedev" },
+  "plugins": [
+    {
+      "name": "account-sync",
+      "source": "./",
+      "description": "Copies Claude desktop Code tab sessions, projects and backlog to every other account signed in on this computer"
+    }
+  ]
+}
