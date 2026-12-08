@@ -1,0 +1,36 @@
+name: Tests
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Validate and test
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: lts/*
+
+      # Both commands below run without signing in, so no secrets are needed.
+      - name: Install Claude Code
+        run: npm install --global @anthropic-ai/claude-code@stable
+
+      - name: Validate the mod
+        run: claude plugin validate .
+
+      - name: Run the tests
+        run: claude plugin test .

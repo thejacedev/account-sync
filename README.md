@@ -6,6 +6,7 @@
 <br />
 
 <img src="https://img.shields.io/badge/version-0.1.0-89b4fa?style=flat-square&labelColor=11111b" alt="Version 0.1.0" />
+<a href="https://github.com/thejacedev/account-sync/actions/workflows/test.yml"><img src="https://img.shields.io/github/actions/workflow/status/thejacedev/account-sync/test.yml?branch=main&style=flat-square&label=tests&labelColor=11111b" alt="Tests" /></a>
 <img src="https://img.shields.io/badge/Claude%20Code-mod-cba6f7?style=flat-square&labelColor=11111b" alt="A Claude Code mod" />
 <img src="https://img.shields.io/badge/platform-Linux%20%C2%B7%20macOS-a6e3a1?style=flat-square&labelColor=11111b" alt="Runs on Linux and macOS" />
 <img src="https://img.shields.io/badge/data-stays%20local-f9e2af?style=flat-square&labelColor=11111b" alt="Your data stays local" />
@@ -155,6 +156,7 @@ hooks/register.ts                 hooks, the /sync-accounts command, file access
 hooks/sync.ts                     the sync logic, free of any engine call
 tests/sync.test.ts                tests that run the sync against an in-memory disk
 assets/readme/                    the animated SVGs this page uses
+.github/workflows/test.yml        CI: validates the mod and runs the tests
 ```
 
 Run the mod straight from a clone, for one session:
@@ -181,6 +183,8 @@ claude plugin validate .
 ```bash
 claude plugin test .
 ```
+
+CI runs both commands on every push to `main` and on every pull request. Neither needs a login, so the workflow uses no secrets.
 
 `tsconfig.json` extends `.claude-plugin/types/tsconfig.json`. Claude Code writes that types folder the first time it loads the mod, and it is git-ignored, so type-checking works once the mod has loaded.
 
